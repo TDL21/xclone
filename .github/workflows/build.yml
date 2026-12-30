@@ -1,0 +1,48 @@
+name: Build Xray with Embedded Geodata
+
+on:
+  workflow_dispatch:
+    inputs:
+      xray_version:
+        description: 'main'
+        required: true
+        default: 'main'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Xray-core
+        uses: actions/checkout@v4
+        with:
+          repository: XTLS/Xray-core
+          ref: ${{ github.event.inputs.xray_version }}
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: 'go.mod'
+
+      - name: Download Geodata
+        run: |
+          mkdir -p common/platform/geodata
+          curl -L -o common/platform/geodata/geoip.dat https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat
+          curl -L -o common/platform/geodata/geosite.dat https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat
+
+      - name: Build single binary
+        env:
+          CGO_ENABLED: 0
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          go build -o xray -trimpath -tags "embed" -ldflags "-s -w -buildid=" ./main
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Xray Embedded (${{ github.event.inputs.xray_version }})
+          files: xray
